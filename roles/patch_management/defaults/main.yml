@@ -1,0 +1,5 @@
+---
+patch_management_refresh_days: 1
+patch_management_upgrade_days: 1
+patch_management_allow_standard_updates: false
+patch_management_automatic_reboot: false

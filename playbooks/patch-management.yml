@@ -1,0 +1,8 @@
+---
+- name: Configure Linux patch management
+  hosts: all
+  become: true
+  gather_facts: true
+
+  roles:
+    - patch_management
