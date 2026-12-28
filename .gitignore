@@ -1,0 +1,36 @@
+# macOS
+.DS_Store
+
+# Credentials and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+vault-password*
+secrets/
+
+# Ansible
+*.retry
+.ansible/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Raw discovery exports and backups
+discovery/
+backups/
+*.tar
+*.tar.gz
+*.log
+*.sqlite
+*.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
