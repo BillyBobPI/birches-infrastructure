@@ -1,0 +1,13 @@
+---
+- name: Deploy Birches backup infrastructure
+  hosts: all
+  become: true
+  gather_facts: true
+  serial: 1
+
+  tasks:
+    - name: Stage or deploy reusable backup role
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: deploy
+      when: backup_enabled | default(false) | bool

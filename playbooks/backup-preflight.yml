@@ -1,0 +1,12 @@
+---
+- name: Validate backup deployment prerequisites
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Run backup preflight checks
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: preflight
+      when: backup_enabled | default(false) | bool

@@ -1,0 +1,10 @@
+[Unit]
+Description=Scheduled {{ backup_identity }} backup
+
+[Timer]
+OnCalendar={{ backup_schedule }}
+Persistent={{ backup_timer_persistent | bool | ternary('true', 'false') }}
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,184 @@
+---
+- name: Run deployment preflight checks
+  ansible.builtin.include_tasks: preflight.yml
+
+- name: Require a rollback archive
+  ansible.builtin.assert:
+    that:
+      - backup_rollback_archive | default('') | length > 0
+    fail_msg: "A production rollback archive must be specified."
+
+- name: Check rollback archive
+  ansible.builtin.stat:
+    path: "{{ backup_rollback_archive }}"
+    get_checksum: false
+  register: backup_rollback
+
+- name: Verify rollback archive is protected
+  ansible.builtin.assert:
+    that:
+      - backup_rollback.stat.exists
+      - backup_rollback.stat.isreg
+      - backup_rollback.stat.uid == 0
+      - backup_rollback.stat.mode == '0600'
+    fail_msg: "Rollback archive is unavailable or incorrectly protected."
+
+- name: Compare rollback archive with current installation
+  ansible.builtin.command:
+    argv:
+      - tar
+      - --compare
+      - --file
+      - "{{ backup_rollback_archive }}"
+      - --directory
+      - /
+  changed_when: false
+
+- name: Check for existing deployment conflicts
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ backup_config_path | dirname }}"
+    - "/usr/local/sbin/{{ backup_service_name }}-maintenance.py"
+  register: backup_conflicts
+
+- name: Verify deployment paths are available
+  ansible.builtin.assert:
+    that:
+      - not item.stat.exists
+    fail_msg: "Existing configuration requires investigation: {{ item.item }}"
+  loop: "{{ backup_conflicts.results }}"
+
+- name: Create protected deployment staging directory
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: birches-backup-deploy-
+    path: /var/tmp
+  register: deployment_dir
+
+- name: Stage and validate backup deployment
+  block:
+
+    - name: Copy deployment scripts
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ deployment_dir.path }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop:
+        - backup.py
+        - maintenance.py
+        - status.py
+        - install.sh
+
+    - name: Render backup configuration
+      ansible.builtin.template:
+        src: config.json.j2
+        dest: "{{ deployment_dir.path }}/config.json"
+        mode: "0600"
+
+    - name: Create monitoring drop-in directories
+      ansible.builtin.file:
+        path: "{{ deployment_dir.path }}/{{ item }}.service.d"
+        state: directory
+        mode: "0700"
+      loop:
+        - "{{ backup_service_name }}"
+        - "{{ backup_service_name }}-maintenance"
+
+    - name: Render systemd services and timers
+      ansible.builtin.template:
+        src: "{{ item.src }}"
+        dest: "{{ deployment_dir.path }}/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - src: backup.service.j2
+          dest: "{{ backup_service_name }}.service"
+
+        - src: backup.timer.j2
+          dest: "{{ backup_service_name }}.timer"
+
+        - src: maintenance.service.j2
+          dest: "{{ backup_service_name }}-maintenance.service"
+
+        - src: maintenance.timer.j2
+          dest: "{{ backup_service_name }}-maintenance.timer"
+
+    - name: Render monitoring drop-ins
+      ansible.builtin.template:
+        src: backup-status.conf.j2
+        dest: "{{ deployment_dir.path }}/{{ item.dest }}"
+        mode: "0600"
+      vars:
+        backup_status_task: "{{ item.task }}"
+      loop:
+        - task: backup
+          dest: "{{ backup_service_name }}.service.d/backup-status.conf"
+
+        - task: maintenance
+          dest: "{{ backup_service_name }}-maintenance.service.d/backup-status.conf"
+
+    - name: Validate staged JSON configuration
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -m
+          - json.tool
+          - "{{ deployment_dir.path }}/config.json"
+      changed_when: false
+
+    - name: Validate staged Python scripts
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -m
+          - py_compile
+          - "{{ deployment_dir.path }}/{{ item }}"
+      loop:
+        - backup.py
+        - maintenance.py
+        - status.py
+      changed_when: false
+
+    - name: Validate staged installation script
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - -n
+          - "{{ deployment_dir.path }}/install.sh"
+      changed_when: false
+
+    - name: Confirm staging validation has passed
+      ansible.builtin.debug:
+        msg: "All deployment files staged and validated."
+
+    - name: Apply approved backup deployment
+      ansible.builtin.command:
+        argv:
+          - /bin/bash
+          - "{{ deployment_dir.path }}/install.sh"
+          - "{{ deployment_dir.path }}"
+          - "{{ backup_service_name }}"
+          - "{{ backup_config_path }}"
+          - "{{ backup_lock_file }}"
+          - "{{ backup_stage_path }}"
+      register: backup_deployment_result
+      when: backup_apply | default(false) | bool
+
+    - name: Display deployment result
+      ansible.builtin.debug:
+        var: backup_deployment_result.stdout_lines
+      when: backup_apply | default(false) | bool
+
+    - name: Confirm staging-only mode
+      ansible.builtin.debug:
+        msg: "Staging complete. Production deployment was not requested."
+      when: not (backup_apply | default(false) | bool)
+
+  always:
+
+    - name: Remove temporary deployment files
+      ansible.builtin.file:
+        path: "{{ deployment_dir.path }}"
+        state: absent

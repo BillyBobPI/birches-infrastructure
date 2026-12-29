@@ -1,0 +1,12 @@
+---
+- name: Test candidate backup engine
+  hosts: all
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Validate candidate backup implementation
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: candidate
+      when: backup_enabled | default(false) | bool

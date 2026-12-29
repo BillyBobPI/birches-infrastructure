@@ -1,0 +1,67 @@
+---
+- name: Validate backup configuration
+  ansible.builtin.assert:
+    that:
+      - backup_enabled | bool
+      - backup_repository | length > 0
+      - backup_nas_source | length > 0
+    fail_msg: "Required backup settings are missing."
+
+- name: Render backup configuration locally
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: "{{ playbook_dir }}/../discovery/{{ inventory_hostname }}/backup/rendered-config.json"
+    mode: '0600'
+  delegate_to: localhost
+  become: false
+
+- name: Preview systemd configuration
+  delegate_to: localhost
+  become: false
+
+  vars:
+    preview_dir: "{{ playbook_dir }}/../discovery/{{ inventory_hostname }}/backup/rendered-systemd"
+
+  block:
+
+    - name: Create local systemd preview directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop:
+        - "{{ preview_dir }}"
+        - "{{ preview_dir }}/{{ backup_service_name }}.service.d"
+        - "{{ preview_dir }}/{{ backup_service_name }}-maintenance.service.d"
+
+    - name: Render systemd services and timers
+      ansible.builtin.template:
+        src: "{{ item.src }}"
+        dest: "{{ preview_dir }}/{{ item.dest }}"
+        mode: "0600"
+      loop:
+        - src: backup.service.j2
+          dest: "{{ backup_service_name }}.service"
+
+        - src: backup.timer.j2
+          dest: "{{ backup_service_name }}.timer"
+
+        - src: maintenance.service.j2
+          dest: "{{ backup_service_name }}-maintenance.service"
+
+        - src: maintenance.timer.j2
+          dest: "{{ backup_service_name }}-maintenance.timer"
+
+    - name: Render status monitoring drop-ins
+      ansible.builtin.template:
+        src: backup-status.conf.j2
+        dest: "{{ preview_dir }}/{{ item.dest }}"
+        mode: "0600"
+      vars:
+        backup_status_task: "{{ item.task }}"
+      loop:
+        - task: backup
+          dest: "{{ backup_service_name }}.service.d/backup-status.conf"
+
+        - task: maintenance
+          dest: "{{ backup_service_name }}-maintenance.service.d/backup-status.conf"

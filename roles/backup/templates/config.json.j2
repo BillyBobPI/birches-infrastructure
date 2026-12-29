@@ -1,0 +1,23 @@
+{
+  "identity": {{ backup_identity | to_json }},
+  "tag": {{ backup_tag | to_json }},
+  "mount": {{ backup_mount_path | to_json }},
+  "nas_source": {{ backup_nas_source | to_json }},
+  "repository": {{ backup_repository | to_json }},
+  "stage": {{ backup_stage_path | to_json }},
+  "password_file": {{ backup_password_file | to_json }},
+  "lock_file": {{ backup_lock_file | to_json }},
+  "helper_image": {{ backup_helper_image | to_json }},
+  "max_bytes": {{ backup_max_bytes | int }},
+  "allowed_bind_paths": {{ backup_allowed_bind_paths | to_json }},
+  "excluded_bind_paths": {{ (backup_excluded_bind_paths + backup_extra_excluded_bind_paths) | to_json }},
+  "allow_file": {{ backup_allow_file | to_json }},
+  "exclude_file": {{ backup_exclude_file | to_json }},
+  "host_paths": {{ backup_host_paths | to_json }},
+  "keep_daily": {{ backup_keep_daily | int }},
+  "keep_weekly": {{ backup_keep_weekly | int }},
+  "keep_monthly": {{ backup_keep_monthly | int }},
+  "status_file_enabled": {{ backup_status_file_enabled | bool | to_json }},
+  "status_mount": {{ backup_status_mount | to_json }},
+  "status_log": {{ backup_status_log | to_json }}
+}

@@ -1,2 +1,25 @@
 ---
 patch_management_allow_standard_updates: true
+
+# Backup configuration
+backup_enabled: true
+backup_identity: PI5
+backup_service_name: pi5-backup
+
+backup_nas_source: "192.168.1.244:/Backups"
+backup_repository: /mnt/nas-backup/pi5/restic
+
+backup_allowed_bind_paths:
+  - /home/pi
+  - /opt
+  - /qbit
+  - /transmission
+  - /srv
+
+backup_extra_excluded_bind_paths:
+  - /home/pi/media
+  - /mnt/syslog-usb
+
+backup_status_file_enabled: true
+backup_status_mount: /mnt/syslog-usb
+backup_status_log: /mnt/syslog-usb/logs/backup-status.log

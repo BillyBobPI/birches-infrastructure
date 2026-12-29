@@ -1,0 +1,73 @@
+---
+backup_enabled: false
+
+# Backup identity
+backup_identity: "{{ inventory_hostname }}"
+backup_service_name: birches-backup
+backup_tag: docker
+
+# Backup storage
+backup_mount_path: /mnt/nas-backup
+backup_nas_source: ""
+backup_repository: ""
+backup_stage_path: "/var/backups/{{ backup_service_name }}-stage"
+backup_password_file: /root/.config/restic/password
+backup_lock_file: "/run/lock/{{ backup_service_name }}.lock"
+
+# Backup configuration
+backup_config_path: /etc/birches-backup/config.json
+backup_helper_image: debian:stable-slim
+backup_max_bytes: 10737418240
+
+# Scheduling
+backup_schedule: "*-*-* 03:00:00"
+backup_maintenance_schedule: "Sun *-*-* 05:00:00"
+backup_timer_persistent: false
+
+# Retention
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 3
+
+# Application storage
+backup_allowed_bind_paths: []
+
+backup_excluded_bind_paths:
+  - /var/run/docker.sock
+  - /run/docker.sock
+  - /etc/localtime
+  - /etc/timezone
+  - "{{ backup_mount_path }}"
+
+backup_extra_excluded_bind_paths: []
+
+# Existing inclusion and exclusion overrides
+backup_allow_file: "/etc/{{ backup_service_name }}.allow"
+backup_exclude_file: "/etc/{{ backup_service_name }}.exclude"
+
+# Monitoring
+backup_status_file_enabled: false
+backup_status_mount: ""
+backup_status_log: ""
+
+backup_host_paths:
+  - /etc/fstab
+  - /etc/logrotate.d/syslog-usb
+  - /etc/docker
+  - /etc/network
+  - /etc/NetworkManager/system-connections
+  - /etc/dhcpcd.conf
+  - /etc/systemd/system
+  - /etc/rc.local
+  - /etc/cron.d
+  - /etc/crontab
+  - /usr/local/bin
+  - /usr/local/sbin
+  - /etc/samba
+  - /etc/apt/apt.conf.d
+  - /etc/apt/sources.list
+  - /etc/apt/sources.list.d
+  - /etc/needrestart
+  - "{{ backup_allow_file }}"
+  - "{{ backup_exclude_file }}"
+  - "{{ backup_config_path }}"

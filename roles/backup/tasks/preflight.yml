@@ -1,0 +1,113 @@
+---
+- name: Verify supported operating system
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - ansible_facts['service_mgr'] == 'systemd'
+    fail_msg: "A Debian-based Linux host with systemd is required."
+
+- name: Verify backup configuration
+  ansible.builtin.assert:
+    that:
+      - backup_enabled | bool
+      - backup_nas_source | length > 0
+      - backup_repository | length > 0
+    fail_msg: "Backup configuration is incomplete."
+
+- name: Verify backup services are inactive
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - "{{ item }}"
+      - --property=ActiveState
+      - --value
+  loop:
+    - "{{ backup_service_name }}.service"
+    - "{{ backup_service_name }}-maintenance.service"
+  register: backup_service_state
+  changed_when: false
+  failed_when: >
+    backup_service_state.rc != 0 or
+    backup_service_state.stdout != 'inactive'
+
+- name: Check for existing backup staging directory
+  ansible.builtin.stat:
+    path: "{{ backup_stage_path }}"
+  register: backup_stage
+
+- name: Verify staging directory is absent
+  ansible.builtin.assert:
+    that:
+      - not backup_stage.stat.exists
+    fail_msg: "Existing backup staging directory requires investigation."
+
+- name: Check Restic repository configuration
+  ansible.builtin.stat:
+    path: "{{ backup_repository }}/config"
+    get_checksum: false
+  register: backup_repo
+
+- name: Verify repository exists
+  ansible.builtin.assert:
+    that:
+      - backup_repo.stat.exists
+      - backup_repo.stat.isreg
+    fail_msg: "Restic repository is unavailable."
+
+- name: Identify mounted backup storage
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - -rn
+      - -M
+      - "{{ backup_mount_path }}"
+      - -t
+      - nfs,nfs4
+      - -o
+      - SOURCE
+  register: backup_mount_source
+  changed_when: false
+
+- name: Verify correct NAS storage
+  ansible.builtin.assert:
+    that:
+      - backup_mount_source.stdout == backup_nas_source
+    fail_msg: "Incorrect NAS storage is mounted."
+
+- name: Check Restic password file metadata
+  ansible.builtin.stat:
+    path: "{{ backup_password_file }}"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: backup_password
+
+- name: Verify password file is protected
+  ansible.builtin.assert:
+    that:
+      - backup_password.stat.exists
+      - backup_password.stat.isreg
+      - backup_password.stat.uid == 0
+      - backup_password.stat.mode in ['0400', '0600']
+    fail_msg: "Restic password file is missing or incorrectly protected."
+
+- name: Verify Restic is installed
+  ansible.builtin.command:
+    argv:
+      - restic
+      - version
+  changed_when: false
+
+- name: Verify Docker backup helper is available
+  ansible.builtin.command:
+    argv:
+      - docker
+      - image
+      - inspect
+      - "{{ backup_helper_image }}"
+  changed_when: false
+
+- name: Confirm preflight checks have passed
+  ansible.builtin.debug:
+    msg: "Backup preflight checks passed for {{ backup_identity }}."

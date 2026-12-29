@@ -1,0 +1,96 @@
+---
+- name: Run deployment preflight checks
+  ansible.builtin.include_tasks: preflight.yml
+
+- name: Verify access to the encrypted Restic repository
+  ansible.builtin.command:
+    argv:
+      - flock
+      - -n
+      - "{{ backup_lock_file }}"
+      - restic
+      - snapshots
+      - --host
+      - "{{ backup_identity }}"
+      - --tag
+      - "{{ backup_tag }}"
+  environment:
+    RESTIC_REPOSITORY: "{{ backup_repository }}"
+    RESTIC_PASSWORD_FILE: "{{ backup_password_file }}"
+  register: candidate_snapshots
+  changed_when: false
+
+- name: Display available snapshots
+  ansible.builtin.debug:
+    var: candidate_snapshots.stdout_lines
+
+- name: Create protected temporary test directory
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: birches-backup-test-
+    path: /var/tmp
+  register: candidate_dir
+
+- name: Test reusable backup engine
+  block:
+
+    - name: Copy candidate Python scripts
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "{{ candidate_dir.path }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop:
+        - backup.py
+        - maintenance.py
+        - status.py
+
+    - name: Generate candidate configuration
+      ansible.builtin.template:
+        src: config.json.j2
+        dest: "{{ candidate_dir.path }}/config.json"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Validate Python syntax on target host
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -m
+          - py_compile
+          - "{{ candidate_dir.path }}/{{ item }}"
+      loop:
+        - backup.py
+        - maintenance.py
+        - status.py
+      changed_when: false
+
+    - name: Execute candidate backup in planning mode
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - "{{ candidate_dir.path }}/backup.py"
+          - --plan
+      environment:
+        BIRCHES_BACKUP_CONFIG: "{{ candidate_dir.path }}/config.json"
+      register: candidate_plan
+      changed_when: false
+
+    - name: Display candidate backup plan
+      ansible.builtin.debug:
+        var: candidate_plan.stdout_lines
+
+    - name: Validate successful planning completion
+      ansible.builtin.assert:
+        that:
+          - "'PLAN COMPLETE' in candidate_plan.stdout"
+        fail_msg: "Candidate backup planning did not complete."
+
+  always:
+
+    - name: Remove temporary candidate installation
+      ansible.builtin.file:
+        path: "{{ candidate_dir.path }}"
+        state: absent

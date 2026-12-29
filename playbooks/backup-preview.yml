@@ -1,0 +1,10 @@
+---
+- name: Preview backup configuration
+  hosts: all
+  gather_facts: false
+
+  tasks:
+    - name: Load backup configuration preview
+      ansible.builtin.include_role:
+        name: backup
+        tasks_from: preview

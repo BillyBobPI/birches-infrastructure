@@ -1,0 +1,13 @@
+[Unit]
+Description={{ backup_identity }} Restic retention and integrity verification
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor={{ backup_mount_path }}
+
+[Service]
+Type=oneshot
+User=root
+Environment="BIRCHES_BACKUP_CONFIG={{ backup_config_path }}"
+ExecStart=/usr/bin/python3 /usr/local/sbin/{{ backup_service_name }}-maintenance.py
+StandardOutput=journal
+StandardError=journal

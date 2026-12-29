@@ -1,0 +1,14 @@
+[Unit]
+Description={{ backup_identity }} Docker and infrastructure backup
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+RequiresMountsFor={{ backup_mount_path }}
+
+[Service]
+Type=oneshot
+User=root
+Environment="BIRCHES_BACKUP_CONFIG={{ backup_config_path }}"
+ExecStart=/usr/bin/python3 /usr/local/sbin/{{ backup_service_name }}.py --run
+StandardOutput=journal
+StandardError=journal
